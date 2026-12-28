@@ -1,0 +1,65 @@
+@page "/posts"
+@inject PostboxService Service
+
+<PageTitle>Postbox — All posts</PageTitle>
+<h1>All posts</h1>
+
+@if (_message is not null)
+{
+    <p class="notice">@_message</p>
+}
+
+<div class="toolbar">
+    <input type="search" placeholder="Filter by text, tag, platform…" @bind="_filter" @bind:event="oninput" />
+    <label><input type="checkbox" @bind="_showPosted" /> Show posted</label>
+    @if (_canUndo)
+    {
+        <button class="button" @onclick="Undo">↩ Undo</button>
+    }
+</div>
+
+@if (Visible.Count == 0)
+{
+    <div class="empty">
+        <p>No posts match.</p>
+        <p><a class="button primary" href="/new">Write a post</a>
+        @if (_isEmpty) { <button class="button" @onclick="Seed">Add sample posts</button> }</p>
+    </div>
+}
+@foreach (var post in Visible)
+{
+    <PostCard Post="post" OnDone="Done" OnRemove="Remove" />
+}
+
+@code {
+    private List<Post> _all = new();
+    private string _filter = "";
+    private bool _showPosted, _canUndo, _isEmpty;
+    private string? _message;
+
+    private List<Post> Visible => _all
+        .Where(p => _showPosted || !p.IsPosted)
+        .Where(p => _filter.Length == 0
+            || p.Text.Contains(_filter, StringComparison.OrdinalIgnoreCase)
+            || p.Tags.Any(t => t.Contains(_filter, StringComparison.OrdinalIgnoreCase))
+            || p.Platforms.Any(k => k.Contains(_filter, StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+
+    protected override void OnInitialized() => Reload();
+
+    private void Reload()
+    {
+        _all = Service.AllPosts()
+            .OrderBy(p => p.IsPosted)
+            .ThenBy(p => p.ScheduledAt ?? DateTime.MaxValue)
+            .ThenBy(p => p.CreatedAt)
+            .ToList();
+        _canUndo = Service.CanUndo;
+        _isEmpty = Service.IsEmpty;
+    }
+
+    private void Done(string id) { Service.MarkDone(id); _message = "Marked as posted."; Reload(); }
+    private void Remove(string id) { Service.Remove(id); _message = "Removed."; Reload(); }
+    private void Undo() { _message = Service.Undo(); Reload(); }
+    private void Seed() { var n = Service.Seed(); _message = $"Seeded {n} sample posts."; Reload(); }
+}

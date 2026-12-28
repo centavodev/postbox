@@ -1,6 +1,7 @@
 # Postbox
 
-A tiny social-media post planner for your terminal, written in C# / .NET 8.
+A tiny social-media post planner with a local web GUI and a terminal CLI,
+written in C# / .NET 8.
 Draft posts, schedule them, check them against each platform's character
 limit, and export the week's plan — no accounts, no API keys, no cloud.
 Everything lives in one local JSON file you own.
@@ -11,9 +12,25 @@ Posting consistently is mostly a planning problem, not a writing problem.
 Postbox keeps the plan in one place: what goes out, where, and when — and
 warns you before a post turns out to be 40 characters too long for X.
 
-## Quickstart
+## Quickstart — GUI
 
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download).
+
+```sh
+dotnet run --project Postbox.Web
+# then open http://localhost:5180
+```
+
+That's it: a local Blazor GUI (Today / Week / All posts / New & Edit with
+live per-platform character counts and preview / Templates / Export),
+bound to localhost only, no accounts and no API keys. Copy buttons put a
+post (text + hashtags) on your clipboard ready to paste; release is still
+copy-paste by design. Set `ASPNETCORE_URLS` if you want a different port.
+
+The GUI and the CLI share one plan file (see Data below), so you can plan
+in the browser and script from the terminal against the same posts.
+
+## Quickstart — CLI
 
 ```sh
 dotnet run -- add            # guided wizard — no flags to remember
@@ -94,14 +111,21 @@ Media attachments: `--media path[,path]` stores local file paths on a post
 (validated to exist; shown in `show`/`preview`/export). Nothing is uploaded —
 v1 release is copy-paste from `preview`/`export`, by design.
 
-Code layout: domain, store, platform-limit, and planning logic (natural
-dates, next free slot, numbering, undo) live in `Models.cs`, `Store.cs`,
-`Platforms.cs`, and `Planning.cs` with no Console dependencies, so a future
-UI can reuse them as-is; `Program.cs` is only the CLI shell.
+Both front-ends resolve the store the same way, so run either from the
+repo root (or set `POSTBOX_HOME`) and they see the same `postbox.json`.
+The GUI reloads the file on every action, so CLI edits show up on refresh
+and GUI edits are visible to the next CLI command.
+
+Code layout: domain, store, platform-limit, planning (natural dates, next
+free slot, numbering, undo), and shared text/export/seed logic live in
+`Models.cs`, `Store.cs`, `Platforms.cs`, `Planning.cs`, and `PostText.cs`
+with no Console/UI dependencies. `Program.cs` is the CLI shell;
+`Postbox.Web/` is the Blazor Server GUI, linking those same core files
+(not copies), so the two can't drift apart. `Postbox.sln` builds both.
 
 ## Roadmap
 
-- Blazor web UI reusing the domain/store layer
+- ~~Blazor web UI reusing the domain/store layer~~ — done in v2 (`Postbox.Web/`)
 - SQLite store (same model, better querying as the plan grows)
 - Actual posting via platform APIs (Threads / LinkedIn first — friendliest APIs)
 - Recurring posts ("every Monday 09:00"), alt-text reminders for media

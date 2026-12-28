@@ -1,0 +1,43 @@
+@page "/export"
+@inject PostboxService Service
+@inject IJSRuntime JS
+
+<PageTitle>Postbox — Export</PageTitle>
+<h1>Export the plan</h1>
+<p class="hint">Upcoming posts only — same output as <code>postbox export</code> in the CLI.</p>
+
+<div class="toolbar">
+    <button class="button @(_format == "md" ? "primary" : "")" @onclick='() => _format = "md"'>Markdown</button>
+    <button class="button @(_format == "csv" ? "primary" : "")" @onclick='() => _format = "csv"'>CSV</button>
+    <button class="button" @onclick="Copy">@(_copied ? "Copied ✓" : "Copy")</button>
+    <button class="button" @onclick="Download">Download @Filename</button>
+</div>
+
+@if (_copyFailed)
+{
+    <p class="notice">Clipboard wasn't available — select the text below and copy it manually.</p>
+}
+<textarea class="export" readonly rows="24">@Content</textarea>
+
+@code {
+    private string _format = "md";
+    private bool _copied, _copyFailed;
+
+    private string Content => _format == "md" ? Service.ExportMarkdown() : Service.ExportCsv();
+    private string Filename => _format == "md" ? "postbox-plan.md" : "postbox-plan.csv";
+
+    private async Task Copy()
+    {
+        _copied = await JS.InvokeAsync<bool>("postboxCopy", Content);
+        _copyFailed = !_copied;
+        if (_copied)
+        {
+            StateHasChanged();
+            await Task.Delay(2000);
+            _copied = false;
+        }
+    }
+
+    private async Task Download() =>
+        await JS.InvokeVoidAsync("postboxDownload", Filename, Content);
+}

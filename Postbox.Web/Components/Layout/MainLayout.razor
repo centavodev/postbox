@@ -1,0 +1,22 @@
+@inherits LayoutComponentBase
+@inject PostboxService Service
+
+<div class="shell">
+    <header>
+        <a class="brand" href="/">📮 Postbox</a>
+        <nav>
+            <NavLink href="/" Match="NavLinkMatch.All">Today</NavLink>
+            <NavLink href="/week">Week</NavLink>
+            <NavLink href="/posts">All posts</NavLink>
+            <NavLink href="/templates">Templates</NavLink>
+            <NavLink href="/export">Export</NavLink>
+        </nav>
+        <a class="button primary" href="/new">+ New post</a>
+    </header>
+    <main>
+        @Body
+    </main>
+    <footer>
+        Local only · plan stored in <code>@Service.StorePath</code> · shared with the CLI
+    </footer>
+</div>

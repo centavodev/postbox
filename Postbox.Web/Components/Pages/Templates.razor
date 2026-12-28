@@ -1,0 +1,129 @@
+@page "/templates"
+@inject PostboxService Service
+
+<PageTitle>Postbox — Templates</PageTitle>
+<h1>Templates</h1>
+
+@if (_message is not null)
+{
+    <p class="notice">@_message</p>
+}
+
+@if (_templates.Count == 0)
+{
+    <p class="hint">No templates yet. Add one below — reusable text + hashtags for posts you make often.</p>
+}
+@foreach (var t in _templates)
+{
+    <article class="card">
+        <div class="card-head">
+            <strong>@t.Name</strong>
+            <span class="badges">
+                @foreach (var key in t.Platforms)
+                {
+                    <span class="badge">@(Platforms.Find(key)?.Name ?? key)</span>
+                }
+            </span>
+        </div>
+        <p class="text">@t.Text</p>
+        @if (t.Tags.Count > 0)
+        {
+            <p class="tags">@string.Join(" ", t.Tags.Select(x => "#" + x))</p>
+        }
+        <div class="actions">
+            <a class="button primary" href="/new?template=@Uri.EscapeDataString(t.Name)">Use</a>
+            <button class="button" @onclick="() => Edit(t)">Edit</button>
+            <button class="button danger-ghost" @onclick="() => Remove(t.Name)">Remove</button>
+        </div>
+    </article>
+}
+
+<h2>@(_editing ? $"Edit template “{_name}”" : "New template")</h2>
+@if (_error is not null)
+{
+    <p class="notice error">@_error</p>
+}
+<div class="form narrow">
+    <label>Name <input placeholder="launch" @bind="_name" /></label>
+    <label>Text <textarea rows="4" @bind="_text" @bind:event="oninput"></textarea></label>
+    <label>Hashtags, comma-separated <input placeholder="launch, buildinpublic" @bind="_tags" /></label>
+    <fieldset>
+        <legend>Platforms</legend>
+        @foreach (var platform in Platforms.All)
+        {
+            <label class="check">
+                <input type="checkbox" checked="@_selected.Contains(platform.Key)"
+                       @onchange="e => Toggle(platform.Key, e)" />
+                @platform.Name
+            </label>
+        }
+    </fieldset>
+    <p class="actions">
+        <button class="button primary" @onclick="Save">@(_editing ? "Save template" : "Add template")</button>
+        @if (_editing)
+        {
+            <button class="button" @onclick="ResetForm">Cancel edit</button>
+        }
+    </p>
+</div>
+
+@code {
+    private List<Template> _templates = new();
+    private string _name = "", _text = "", _tags = "";
+    private HashSet<string> _selected = new(Planning.DefaultPlatforms());
+    private bool _editing;
+    private string? _message, _error;
+
+    protected override void OnInitialized() => Reload();
+    private void Reload() => _templates = Service.Templates().OrderBy(t => t.Name).ToList();
+
+    private void Toggle(string key, ChangeEventArgs e)
+    {
+        if (e.Value is true) _selected.Add(key); else _selected.Remove(key);
+    }
+
+    private void Edit(Template t)
+    {
+        _editing = true;
+        _name = t.Name;
+        _text = t.Text;
+        _tags = string.Join(", ", t.Tags);
+        _selected = new HashSet<string>(t.Platforms);
+        _error = null;
+    }
+
+    private void ResetForm()
+    {
+        _editing = false;
+        _name = _text = _tags = "";
+        _selected = new HashSet<string>(Planning.DefaultPlatforms());
+        _error = null;
+    }
+
+    private void Save()
+    {
+        if (string.IsNullOrWhiteSpace(_name)) { _error = "Give the template a name."; return; }
+        if (string.IsNullOrWhiteSpace(_text)) { _error = "Template text is empty."; return; }
+        if (_selected.Count == 0) { _error = "Pick at least one platform."; return; }
+
+        Service.SaveTemplate(new Template
+        {
+            Name = _name.Trim(),
+            Text = _text.Trim(),
+            Tags = _tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Select(t => t.TrimStart('#').ToLowerInvariant()).Distinct().ToList(),
+            Platforms = Platforms.All.Select(p => p.Key).Where(_selected.Contains).ToList(),
+        });
+        _message = $"Saved template “{_name.Trim()}”.";
+        ResetForm();
+        Reload();
+    }
+
+    private void Remove(string name)
+    {
+        Service.RemoveTemplate(name);
+        _message = $"Removed template “{name}”.";
+        if (_editing && _name == name) ResetForm();
+        Reload();
+    }
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Postbox.Web</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Reuse the console-free core from the CLI project root, linked (not
+       copied) so CLI and GUI always share models, store, limits, planning,
+       and export code — and the same postbox.json. -->
+  <ItemGroup>
+    <Compile Include="../Models.cs" Link="Core/Models.cs" />
+    <Compile Include="../Store.cs" Link="Core/Store.cs" />
+    <Compile Include="../Platforms.cs" Link="Core/Platforms.cs" />
+    <Compile Include="../Planning.cs" Link="Core/Planning.cs" />
+    <Compile Include="../PostText.cs" Link="Core/PostText.cs" />
+  </ItemGroup>
+
+</Project>

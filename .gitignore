@@ -4,3 +4,5 @@ bin-publish/
 postbox.json
 postbox.json.tmp
 plan.md
+Postbox.Web/bin/
+Postbox.Web/obj/

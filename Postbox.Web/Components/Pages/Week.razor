@@ -1,0 +1,57 @@
+@page "/week"
+@inject PostboxService Service
+
+<PageTitle>Postbox — Week</PageTitle>
+<h1>Next 7 days</h1>
+
+@if (_message is not null)
+{
+    <p class="notice">@_message</p>
+}
+
+@for (var i = 0; i < 7; i++)
+{
+    var day = DateTime.Today.AddDays(i);
+    var label = i == 0 ? " (today)" : i == 1 ? " (tomorrow)" : "";
+    var dayPosts = _upcoming.Where(p => p.ScheduledAt?.Date == day).ToList();
+    <h2>@day.ToString("ddd MMM d")@label (@dayPosts.Count)</h2>
+    @if (dayPosts.Count == 0)
+    {
+        <p class="hint">—</p>
+    }
+    @foreach (var post in dayPosts)
+    {
+        <PostCard Post="post" OnDone="Done" OnRemove="Remove" />
+    }
+}
+
+@if (_drafts > 0 || _overdue > 0)
+{
+    <p class="hint">Plus @_drafts unscheduled draft(s) and @_overdue overdue post(s).
+        <a href="/">Today</a> shows what's due.</p>
+}
+@if (_canUndo)
+{
+    <p><button class="button" @onclick="Undo">↩ Undo last add / remove / done</button></p>
+}
+
+@code {
+    private List<Post> _upcoming = new();
+    private int _drafts, _overdue;
+    private bool _canUndo;
+    private string? _message;
+
+    protected override void OnInitialized() => Reload();
+
+    private void Reload()
+    {
+        _upcoming = Service.Upcoming();
+        _drafts = _upcoming.Count(p => !p.ScheduledAt.HasValue);
+        _overdue = _upcoming.Count(p => p.ScheduledAt.HasValue && p.ScheduledAt.Value.Date < DateTime.Today);
+        _canUndo = Service.CanUndo;
+    }
+
+    private void Done(string id) { Service.MarkDone(id); _message = "Marked as posted."; Reload(); }
+    private void Remove(string id) { Service.Remove(id); _message = "Removed."; Reload(); }
+    private void Undo() { _message = Service.Undo(); Reload(); }
+}

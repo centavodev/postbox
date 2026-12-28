@@ -9,4 +9,12 @@
     <AssemblyName>postbox</AssemblyName>
   </PropertyGroup>
 
+  <!-- The Blazor GUI lives in Postbox.Web/ and links the core .cs files
+       from here; keep its sources out of the CLI build. -->
+  <ItemGroup>
+    <Compile Remove="Postbox.Web/**/*.cs" />
+    <Content Remove="Postbox.Web/**/*" />
+    <None Remove="Postbox.Web/**/*" />
+  </ItemGroup>
+
 </Project>

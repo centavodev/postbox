@@ -1,0 +1,190 @@
+@page "/new"
+@page "/edit/{Id}"
+@inject PostboxService Service
+@inject NavigationManager Nav
+
+<PageTitle>Postbox — @(Id is null ? "New post" : "Edit post")</PageTitle>
+<h1>@(Id is null ? "New post" : $"Edit post {Id}")</h1>
+
+@if (_notFound)
+{
+    <p class="notice">No post with id “@Id”. <a href="/posts">Back to All posts</a>.</p>
+}
+else
+{
+    @if (_error is not null)
+    {
+        <p class="notice error">@_error</p>
+    }
+
+    <div class="editor">
+        <div class="form">
+            @if (Id is null && _templates.Count > 0)
+            {
+                <label>Start from a template
+                    <select @onchange="ApplyTemplate">
+                        <option value="">— none —</option>
+                        @foreach (var t in _templates)
+                        {
+                            <option value="@t.Name" selected="@(t.Name == TemplateName)">@t.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+
+            <label>Text
+                <textarea rows="6" placeholder="What do you want to say?"
+                          @bind="_text" @bind:event="oninput"></textarea>
+            </label>
+
+            <fieldset>
+                <legend>Platforms</legend>
+                @foreach (var platform in Platforms.All)
+                {
+                    <label class="check">
+                        <input type="checkbox" checked="@_selected.Contains(platform.Key)"
+                               @onchange="e => Toggle(platform.Key, e)" />
+                        @platform.Name <span class="hint">(limit @platform.CharLimit)</span>
+                    </label>
+                }
+            </fieldset>
+
+            <label>Hashtags, comma-separated
+                <input placeholder="buildinpublic, shipping" @bind="_tags" @bind:event="oninput" />
+            </label>
+
+            <label class="check">
+                <input type="checkbox" @bind="_isDraft" /> Unscheduled draft
+            </label>
+            @if (!_isDraft)
+            {
+                <label>When
+                    <input type="datetime-local" @bind="_when" />
+                </label>
+                <p class="hint">
+                    Quick picks:
+                    <button type="button" class="button small" @onclick="() => _when = Service.NextFreeSlot()">Next free slot</button>
+                    <button type="button" class="button small" @onclick="() => _when = DateTime.Today.AddDays(1).AddHours(9)">Tomorrow 09:00</button>
+                    <button type="button" class="button small" @onclick="() => _when = DateTime.Today.AddHours(18)">Tonight 18:00</button>
+                </p>
+            }
+
+            <label>Media file paths, one per line <span class="hint">(stored, not uploaded)</span>
+                <textarea rows="2" placeholder="./screenshot.png" @bind="_media"></textarea>
+            </label>
+
+            <p class="actions">
+                <button class="button primary" @onclick="Save">@(Id is null ? "Add post" : "Save changes")</button>
+                <a class="button" href="/posts">Cancel</a>
+            </p>
+        </div>
+
+        <div class="preview">
+            <h2>Preview</h2>
+            <div class="preview-box">@(FullText.Length == 0 ? "Your post will appear here…" : FullText)</div>
+            <table class="counts">
+                @foreach (var platform in Platforms.All.Where(p => _selected.Contains(p.Key)))
+                {
+                    var over = FullText.Length > platform.CharLimit;
+                    <tr class="@(over ? "over" : "")">
+                        <td>@platform.Name</td>
+                        <td>@FullText.Length / @platform.CharLimit</td>
+                        <td>@(over ? $"over by {FullText.Length - platform.CharLimit}" : $"{platform.CharLimit - FullText.Length} left")</td>
+                    </tr>
+                }
+            </table>
+            @if (_selected.Count == 0)
+            {
+                <p class="hint">Pick at least one platform to see its limit.</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "template")] public string? TemplateName { get; set; }
+
+    private string _text = "";
+    private string _tags = "";
+    private string _media = "";
+    private HashSet<string> _selected = new(Planning.DefaultPlatforms());
+    private DateTime _when;
+    private bool _isDraft;
+    private bool _notFound;
+    private string? _error;
+    private List<Template> _templates = new();
+
+    private List<string> TagList => _tags
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(t => t.TrimStart('#').ToLowerInvariant()).Distinct().ToList();
+
+    private string FullText => PostText.FullText(_text.Trim(), TagList);
+
+    protected override void OnInitialized()
+    {
+        _templates = Service.Templates();
+        _when = Service.NextFreeSlot();
+
+        if (Id is not null)
+        {
+            var post = Service.Find(Id);
+            if (post is null) { _notFound = true; return; }
+            _text = post.Text;
+            _tags = string.Join(", ", post.Tags);
+            _media = string.Join("\n", post.Media);
+            _selected = new HashSet<string>(post.Platforms);
+            _isDraft = !post.ScheduledAt.HasValue;
+            if (post.ScheduledAt.HasValue) _when = post.ScheduledAt.Value;
+        }
+        else if (TemplateName is not null)
+        {
+            ApplyTemplateByName(TemplateName);
+        }
+    }
+
+    private void Toggle(string key, ChangeEventArgs e)
+    {
+        if (e.Value is true) _selected.Add(key); else _selected.Remove(key);
+    }
+
+    private void ApplyTemplate(ChangeEventArgs e) => ApplyTemplateByName(e.Value?.ToString());
+
+    private void ApplyTemplateByName(string? name)
+    {
+        var template = _templates.FirstOrDefault(t =>
+            string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (template is null) return;
+        _text = template.Text;
+        _tags = string.Join(", ", template.Tags);
+        if (template.Platforms.Count > 0)
+            _selected = new HashSet<string>(template.Platforms);
+    }
+
+    private void Save()
+    {
+        if (string.IsNullOrWhiteSpace(_text))
+        {
+            _error = "Write something first — the text is empty.";
+            return;
+        }
+        if (_selected.Count == 0)
+        {
+            _error = "Pick at least one platform.";
+            return;
+        }
+
+        var post = new Post
+        {
+            Id = Id ?? "",
+            Text = _text.Trim(),
+            Platforms = Platforms.All.Select(p => p.Key).Where(_selected.Contains).ToList(),
+            ScheduledAt = _isDraft ? null : _when,
+            Tags = TagList,
+            Media = _media.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+        };
+
+        if (Id is null) Service.Add(post); else Service.Update(post);
+        Nav.NavigateTo("/posts");
+    }
+}

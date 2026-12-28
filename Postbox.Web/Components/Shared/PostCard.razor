@@ -1,0 +1,94 @@
+@inject IJSRuntime JS
+
+<article class="card @(Post.IsPosted ? "posted" : "")">
+    <div class="card-head">
+        <span class="when">@WhenLabel</span>
+        <span class="badges">
+            @foreach (var key in Post.Platforms)
+            {
+                var platform = Platforms.Find(key);
+                if (platform is not null)
+                {
+                    var over = FullText.Length > platform.CharLimit;
+                    <span class="badge @(over ? "over" : "")" title="@FullText.Length / @platform.CharLimit characters">
+                        @platform.Name@(over ? $" (+{FullText.Length - platform.CharLimit})" : "")
+                    </span>
+                }
+            }
+        </span>
+        <span class="id">@Post.Id</span>
+    </div>
+
+    <p class="text">@Post.Text</p>
+    @if (Post.Tags.Count > 0)
+    {
+        <p class="tags">@string.Join(" ", Post.Tags.Select(t => "#" + t))</p>
+    }
+    @foreach (var media in Post.Media)
+    {
+        <p class="media">🖼 @media</p>
+    }
+
+    <div class="actions">
+        <button class="button" @onclick="Copy">@(_copied ? "Copied ✓" : "Copy")</button>
+        <a class="button" href="/edit/@Post.Id">Edit</a>
+        @if (!Post.IsPosted)
+        {
+            <button class="button" @onclick="() => OnDone.InvokeAsync(Post.Id)">Mark done</button>
+        }
+        @if (_confirmRemove)
+        {
+            <button class="button danger" @onclick="() => OnRemove.InvokeAsync(Post.Id)">Really remove?</button>
+            <button class="button" @onclick="() => _confirmRemove = false">Keep</button>
+        }
+        else
+        {
+            <button class="button danger-ghost" @onclick="() => _confirmRemove = true">Remove</button>
+        }
+    </div>
+
+    @if (_copyFailed)
+    {
+        <p class="hint">Clipboard wasn't available — copy this text manually:</p>
+        <textarea class="fallback" readonly rows="4" @ref="_fallback">@FullText</textarea>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public Post Post { get; set; } = default!;
+    [Parameter] public EventCallback<string> OnDone { get; set; }
+    [Parameter] public EventCallback<string> OnRemove { get; set; }
+
+    private bool _copied;
+    private bool _copyFailed;
+    private bool _confirmRemove;
+    private ElementReference _fallback;
+
+    private string FullText => PostText.FullText(Post);
+
+    private string WhenLabel => Post.IsPosted
+        ? $"Posted {Post.PostedAt:ddd MMM d, HH:mm}"
+        : Post.ScheduledAt.HasValue
+            ? Post.ScheduledAt.Value.ToString("ddd MMM d, HH:mm")
+            : "Draft (unscheduled)";
+
+    private async Task Copy()
+    {
+        _copied = await JS.InvokeAsync<bool>("postboxCopy", FullText);
+        _copyFailed = !_copied;
+        if (_copied)
+        {
+            StateHasChanged();
+            await Task.Delay(2000);
+            _copied = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_copyFailed)
+        {
+            try { await _fallback.FocusAsync(); } catch { /* best effort */ }
+        }
+    }
+}

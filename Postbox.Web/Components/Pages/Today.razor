@@ -1,0 +1,77 @@
+@page "/"
+@inject PostboxService Service
+
+<PageTitle>Postbox — Today</PageTitle>
+<h1>Today</h1>
+
+@if (_message is not null)
+{
+    <p class="notice">@_message</p>
+}
+
+@if (_isEmpty)
+{
+    <div class="empty">
+        <p>Nothing planned yet.</p>
+        <p>
+            <a class="button primary" href="/new">Write your first post</a>
+            <button class="button" @onclick="Seed">Add sample posts</button>
+        </p>
+    </div>
+}
+else
+{
+    @Section("Due now", _dueNow)
+    @Section("Later today", _laterToday)
+    @Section("Tomorrow", _tomorrow)
+
+    @if (_drafts > 0)
+    {
+        <p class="hint">Plus @_drafts unscheduled draft(s) — see <a href="/posts">All posts</a>.</p>
+    }
+    @if (_canUndo)
+    {
+        <p><button class="button" @onclick="Undo">↩ Undo last add / remove / done</button></p>
+    }
+}
+
+@code {
+    private List<Post> _dueNow = new(), _laterToday = new(), _tomorrow = new();
+    private int _drafts;
+    private bool _isEmpty, _canUndo;
+    private string? _message;
+
+    protected override void OnInitialized() => Reload();
+
+    private void Reload()
+    {
+        var now = DateTime.Now;
+        var upcoming = Service.Upcoming();
+        _isEmpty = Service.IsEmpty;
+        _canUndo = Service.CanUndo;
+        _dueNow = upcoming.Where(p => p.ScheduledAt.HasValue && p.ScheduledAt.Value <= now).ToList();
+        _laterToday = upcoming.Where(p => p.ScheduledAt.HasValue
+            && p.ScheduledAt.Value > now && p.ScheduledAt.Value.Date == now.Date).ToList();
+        _tomorrow = upcoming.Where(p => p.ScheduledAt.HasValue
+            && p.ScheduledAt.Value.Date == now.Date.AddDays(1)).ToList();
+        _drafts = upcoming.Count(p => !p.ScheduledAt.HasValue);
+    }
+
+    private RenderFragment Section(string title, List<Post> posts) => __builder =>
+    {
+        <h2>@title (@posts.Count)</h2>
+        if (posts.Count == 0)
+        {
+            <p class="hint">Nothing here.</p>
+        }
+        foreach (var post in posts)
+        {
+            <PostCard Post="post" OnDone="Done" OnRemove="Remove" />
+        }
+    };
+
+    private void Done(string id) { Service.MarkDone(id); _message = "Marked as posted. Undo below reverses it."; Reload(); }
+    private void Remove(string id) { Service.Remove(id); _message = "Removed. Undo below reverses it."; Reload(); }
+    private void Undo() { _message = Service.Undo(); Reload(); }
+    private void Seed() { var n = Service.Seed(); _message = $"Seeded {n} sample posts."; Reload(); }
+}
